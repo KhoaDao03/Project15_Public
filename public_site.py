@@ -354,7 +354,15 @@ def create_app(data_dir=None):
         html = html.replace("<body", '<body data-results-mode="normalized"', 1)
         html = html.replace("Project15 · ", "Project15 · Paper Trading · ", 1)
         html = html.replace("<h1>", "<h1>Paper Trading · ", 1)
-        return HTMLResponse(html)
+        notice = ('<aside class="normalization-notice" aria-label="Calculation basis">'
+                  '<strong>Paper Trading with 1 contract</strong>'
+                  '<p>Explore hypothetical paper trading results with 1 contract per trade, '
+                  'calculated from the bot’s recorded trades using the same entry and exit prices and timing. '
+                  'Profit, loss, and recorded fees are scaled to 1 contract; fees are estimates. '
+                  'Results are for comparison only and do not represent actual returns. '
+                  'Trades with missing sizing data remain unavailable. '
+                  'Live status and open-trade counts reflect the actual bot.</p></aside>')
+        return HTMLResponse(html.replace("<main>", "<main>" + notice, 1))
 
     @app.get("/")
     @app.get("/normalized")
