@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-CHANNELS = ('1570490132614619258', '1571977187119333396')
+CHANNELS = ('1570490132614619258', '1571977187119333396', '1575300020846993498')
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -77,10 +77,10 @@ def sanitize(source, channel):
     if channel not in CHANNELS or source.get('channel_id') != channel:
         raise ValueError('Unexpected channel')
     out = pick(source, 'total revisions unknown_authors')
-    out.update(channel_id=channel, channels=list(CHANNELS), display_limit=100 if channel == CHANNELS[0] else 50,
+    out.update(channel_id=channel, channels=list(CHANNELS), display_limit=100,
                channel_url=f'https://discord.com/channels/1570490131503251679/{channel}', next_cursor=None)
     out['health'] = pick(source.get('health'), 'status updated_at fresh')
-    out['channel_summaries'] = [pick(v, 'id count status fresh') for v in records(source.get('channel_summaries'), 2) if v.get('id') in CHANNELS]
+    out['channel_summaries'] = [pick(v, 'id count status fresh') for v in records(source.get('channel_summaries'), len(CHANNELS)) if v.get('id') in CHANNELS]
     out['market_timer'] = pick(source.get('market_timer'), 'interval_end planned_direction planned_total_usd display_only')
     btc = source.get('btc_market') or {}
     out['btc_market'] = pick(btc, 'status ticker close_time published_at')
@@ -101,7 +101,7 @@ def sanitize(source, channel):
     e['pnl'] = pick(pnl, 'day updated_at complete daily_realized_net all_time_realized_net')
     e['pnl']['markets'] = market_totals(pnl.get('trades'), execution.get('entry_totals'))
     e['pnl']['trades'] = [pick(t, 'ticker direction realized_net open_contracts status') for t in records(pnl.get('trades'), 100)]
-    e['daily_loss_guard'] = pick(execution.get('daily_loss_guard'), 'day enabled latched accounting_ready reset_at')
+    e['daily_loss_guard'] = pick(execution.get('daily_loss_guard'), 'day enabled latched accounting_ready reset_at accounting_cap_enabled cap_contracts')
     e['orders'] = []
     # The browser only needs a stable local key to join P&L; don't publish exchange IDs.
     e['pnl']['order_fees'], e['pnl']['order_pnl'] = {}, {}

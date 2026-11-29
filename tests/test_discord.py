@@ -71,6 +71,23 @@ class DiscordTests(unittest.TestCase):
         self.assertIsNone(result['open_contracts'])
         self.assertEqual(result['status'],'accounting_pending')
 
+    def test_history_rolls_to_latest_100_distinct_markets(self):
+        rows=[dict(ticker=f'BTC-{i}',direction='UP',realized_net='1',open_contracts='0',status='closed') for i in range(105)]
+        result=market_totals(rows)
+        self.assertEqual(len(result),100)
+        self.assertEqual(result[0]['ticker'],'BTC-104')
+        self.assertEqual(result[-1]['ticker'],'BTC-5')
+        self.assertNotIn('BTC-4',{row['ticker'] for row in result})
+
+    def test_pass_channel_and_current_guard_fields(self):
+        value=source(CHANNELS[2])
+        value['messages']=[dict(message_id=str(i),text='test') for i in range(105)]
+        value['execution']['daily_loss_guard']=dict(accounting_cap_enabled=False,cap_contracts=None)
+        result=sanitize(value,CHANNELS[2])
+        self.assertEqual(result['display_limit'],100)
+        self.assertEqual(len(result['messages']),100)
+        self.assertFalse(result['execution']['daily_loss_guard']['accounting_cap_enabled'])
+
     def test_entry_columns_use_all_buy_fills_and_weighted_price(self):
         spec=importlib.util.spec_from_file_location('display_entries', Path(__file__).parents[1]/'deploy/discord/display_entries.py')
         helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)

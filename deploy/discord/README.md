@@ -46,13 +46,13 @@ SHA256 with 260000 iterations; restart the website to apply changes and clear se
 
 The Website VPS reads only `discord-view.json` from `PROJECT15_PUBLIC_DATA_DIR`.
 It never connects to Discord, the bot API, the executor, or a database. The endpoint
-supports only the two configured channels and a bounded search of exported messages.
+supports only the three configured channels and a bounded search of exported messages.
 Trading write methods and arbitrary file routes remain unavailable.
 
 `exporter.py` runs on the Bot VPS as `public-push`, separately from trading. It reads
 the existing loopback viewer twice per cycle with five-second timeouts and explicit
 response size bounds. `public_discord.sanitize` selects display fields, at most
-100 original-channel messages, 50 new-channel messages, 20 text revisions per
+100 messages per channel, 20 text revisions per
 message, 100 orders and 100 reconciled P&L rows. Raw exchange order IDs, account
 metadata, parser code, internal errors, attachment URLs, browser profiles, tokens,
 and databases are excluded. Local order keys are hashed for P&L joins.
@@ -115,13 +115,13 @@ Previously transferred data persists until explicitly removed by the receiving a
    service. Keep the existing domain, Caddy, resource limits and Unix socket.
 2. Pull the reviewed main branch. Do not run the exporter or sender sync on this VPS.
 3. Verify `/var/lib/project15-public/discord-view.json` exists, is readable by
-   `public-web`, has `schema_version: 1`, both channel entries, and advancing
+   `public-web`, has `schema_version: 1`, all three channel entries, and advancing
    `updated_at` values. Do not print message contents or copy them to Git.
 4. Run the regression suite, then `sudo bash deploy-public-ui.sh --check` followed
    by `sudo bash deploy-public-ui.sh`. The script now installs `public_discord.py`
    and the Discord assets along with the existing app; pulling alone does not deploy.
    The deployment checks require the Discord API to reject anonymous requests with 401; verify its data after signing in.
-5. Verify `/discord`, both channel API queries, search, tabs, mobile layout, and
+5. Verify `/discord`, all three channel API queries, search, tabs, mobile layout, and
    refresh. Confirm the existing real/paper dashboards and performance calendars
    still work. Check that `/api/control` and `/discord-view.json` remain 404 and trading POST
    is 405. Confirm source timestamps advance rather than merely browser timestamps.
@@ -135,8 +135,8 @@ receiver service permissions or public HTTPS behavior; check these on the receiv
 
 ## Market-level trade P&L
 
-The default trade tab is **Market P&L**. It shows one row per exact market ticker,
-combining both Discord channels and all accounting scopes for that contract.
+The default trade tab is **Pending orders**; **Market P&L** is available beside it. It shows one row per exact market ticker,
+combining all Discord channels and all accounting scopes for that contract.
 Gains are green and losses red; remaining contracts and settlement status are
 shown alongside the market's realized net total. Pending orders remain a separate,
 channel-specific tab. The duplicated per-scope P&L disclosure was removed.
@@ -179,3 +179,19 @@ installed on 2026-11-24; trading, accounting and recorder services were unchange
 The previous viewer source is saved as `capture_dashboard.py.before-entry-columns`.
 The Website VPS only needs the ordinary public repository pull/deployment; it
 must not install this Bot helper or connect to any database.
+
+
+### November 29 display sync
+
+Pending orders opens by default. A user-selected tab remains selected during
+refresh. Market P&L retains the latest 100 distinct markets in the exported list
+and browser table; older rows drop out when newer markets arrive. Accounting
+records and all-time P&L are retained because trading reconciliation and lifetime
+totals depend on them. This is UI history retention, not deletion of the bot ledger.
+
+Synced the local viewer's Original / Normal / Pass channels and its 100-message
+limit per channel. Guard status now reflects disabled accounting caps and the
+interval owner can display Project15. Authentication, grouped P&L, entry columns,
+and the absence of links from the main public pages are preserved. The isolated
+exporter was updated and the live snapshot verified with three channels, each
+limited to 100 market rows. Other trading/recorder services were unchanged.

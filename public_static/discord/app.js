@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id);let busy=false,timer,marketState=null;
-const channels=['1570490132614619258','1571977187119333396'];
+const channels=['1570490132614619258','1571977187119333396','1575300020846993498'];
+const channelName=id=>id===channels[0]?'Original':id===channels[1]?'Normal':id===channels[2]?'Pass':id==='project15'?'Project15':'Unknown';
 const fmt=t=>{if(!t)return 'Time unavailable';const d=new Date(typeof t==='number'?t*1000:t);return isNaN(d)?'Time unavailable':new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(d)};
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
 function link(text,url){const a=node('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
@@ -17,12 +18,12 @@ function renderChannels(data){
  const selected=$('channel-select').value;
  for(const summary of data.channel_summaries||[]){
   let b=document.getElementById('pick-'+summary.id);
-  const name=summary.id===channels[0]?'Original channel':'New channel';
+  const name=channelName(summary.id)+' channel';
   if(!b){b=node('button');b.id='pick-'+summary.id;b.type='button';b.append(node('strong',name),node('span',summary.id,'channel-id'),node('span','','channel-state'));b.onclick=()=>{$('channel-select').value=summary.id;$('channel-select').onchange()};$('channel-cards').append(b)}
   b.setAttribute('aria-pressed',String(summary.id===selected));
   b.querySelector('.channel-state').textContent=summary.count+' messages · '+(summary.fresh?(summary.status||'Unknown').replaceAll('_',' '):'Status stale');
  }
- $('archive-title').textContent=(selected===channels[0]?'Original':'New')+' channel messages';
+ $('archive-title').textContent=channelName(selected)+' channel messages';
 }
 async function load(){
  if(busy)return;busy=true;const selected=$('channel-select').value,search=$('search').value;
@@ -42,7 +43,7 @@ async function load(){
   if(list.dataset.signature!==signature){
    const opened=new Set([...list.querySelectorAll('.message')].filter(x=>x.querySelector('details').open).map(x=>x.dataset.id));
    list.replaceChildren();
-   for(const m of data.messages.slice(0,data.display_limit||(selected===channels[0]?100:50))){const c=card(m,data.channel_url);c.dataset.id=m.message_id;c.querySelector('details').open=opened.has(m.message_id);list.append(c)}
+   for(const m of data.messages.slice(0,data.display_limit||100)){const c=card(m,data.channel_url);c.dataset.id=m.message_id;c.querySelector('details').open=opened.has(m.message_id);list.append(c)}
    if(!data.messages.length)list.append(node('div','No captured messages match this view.','empty'));
    list.dataset.signature=signature;
   }
@@ -83,21 +84,21 @@ function renderExecution(e,channel){
  renderPnl(e);
  const box=document.querySelector('.trade-activity'),badge=box.querySelector('header .badge');
  const live=e&&e.connected,enabled=!!(e&&(e.channels||[channels[0]]).includes(channel));
- badge.textContent=enabled?(live?(['live_original_only','live_channels'].includes(e.status)?'Live · '+(channel===channels[0]?'original':'new')+' channel':'Waiting for flat BTC'):'Execution unavailable'):'Display only';
+ badge.textContent=enabled?(live?(['live_original_only','live_channels'].includes(e.status)?'Live · '+channelName(channel).toLowerCase()+' channel':'Waiting for flat BTC'):'Execution unavailable'):'Display only';
  box.querySelector('.trade-note').textContent='Discord-channel orders only. Buys capped at 89¢. First accepted entry owns each interval; other-channel calls are ignored. Retained history never trades.';
  box.querySelector('.trade-footnote').textContent=(live?'Shared Project15 gateway connected':'Gateway status unavailable or stale')+(e&&e.error?' · '+e.error:'')+' · Times shown in New York';
  const orders=(e&&e.orders||[]).filter(o=>(o.channel||channels[0])===channel);
  const pending=orders.filter(o=>!['executed','canceled','rejected'].includes(o.status));
  const body=document.querySelector('#pending-panel tbody');body.replaceChildren();
  if(!pending.length){const tr=node('tr'),td=node('td','No pending Discord orders','trade-empty');td.colSpan=7;tr.append(td);body.append(tr)}
- for(const o of pending){const tr=node('tr');for(const value of [fmt(o.submitted_at||o.created_at),(o.channel===channels[1]?'New':'Original')+' / '+o.signal_id,o.ticker,o.action+' / '+o.side,o.limit_cents+'¢',o.filled+' / '+o.count,o.status])tr.append(node('td',String(value)));body.append(tr)}
+ for(const o of pending){const tr=node('tr');for(const value of [fmt(o.submitted_at||o.created_at),channelName(o.channel||channels[0])+' / '+o.signal_id,o.ticker,o.action+' / '+o.side,o.limit_cents+'¢',o.filled+' / '+o.count,o.status])tr.append(node('td',String(value)));body.append(tr)}
  renderMarketPnl(e&&e.pnl);
 
 }
 
 function pnlClass(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'pnl-unknown':Number(value)>0?'pnl-positive':Number(value)<0?'pnl-negative':'pnl-neutral'}
 function renderMarketPnl(p){
- const body=document.querySelector('#recent-panel tbody'),rows=p&&p.markets||[];
+ const body=document.querySelector('#recent-panel tbody'),rows=(p&&p.markets||[]).slice(0,100);
  const signature=JSON.stringify(rows);
  if(body.dataset.signature===signature)return;
  body.dataset.signature=signature;body.replaceChildren();
@@ -123,8 +124,8 @@ function renderPnl(e){
  $('pnl-all').textContent=p?money(p.all_time_realized_net):'—';
  $('pnl-today').className=pnlClass(current?p.daily_realized_net:null);$('pnl-all').className=pnlClass(p?p.all_time_realized_net:null);
  const currentGuard=g&&g.day===day;
- $('pnl-guard').textContent=currentGuard&&g.enabled!==false&&g.latched?'Latched · 1 contract':!fresh||!currentGuard||!g.accounting_ready?'Accounting pending · 1 contract':g.enabled===false?'Loss latch disabled':'Armed at −$50';
- $('pnl-status').textContent='Both Discord channels combined · Fees included · Resets at midnight New York · '+(fresh&&p.complete?'Accounting reconciled':'Accounting incomplete or stale; displayed totals may be partial')+(currentGuard&&g.enabled!==false&&g.latched?' · New buys capped until '+fmt(g.reset_at):'')+'. Existing positions and exits are unchanged.'+(e&&e.interval_owner?' Interval owner: '+(e.interval_owner===channels[0]?'original channel':'new channel')+'.':' No channel owns the current interval yet.');
+ $('pnl-guard').textContent=currentGuard&&g.enabled!==false&&g.latched?'Latched · 1 contract':!currentGuard?'Guard status unavailable':g.cap_contracts===1?'Accounting pending · 1 contract':g.accounting_cap_enabled===false?(g.enabled===false?'Loss latch and accounting cap disabled':'Accounting cap disabled · loss guard armed'):!fresh||!g.accounting_ready?'Accounting pending':g.enabled===false?'Loss latch disabled':'Armed at −$50';
+ $('pnl-status').textContent='All Discord channels combined · Fees included · Resets at midnight New York · '+(fresh&&p.complete?'Accounting reconciled':'Accounting incomplete or stale; displayed totals may be partial')+(currentGuard&&g.enabled!==false&&g.latched?' · New buys capped until '+fmt(g.reset_at):'')+'. Existing positions and exits are unchanged.'+(e&&e.interval_owner?' Interval owner: '+channelName(e.interval_owner)+'.':' No channel owns the current interval yet.');
 
 }
 
