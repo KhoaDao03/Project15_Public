@@ -195,3 +195,32 @@ interval owner can display Project15. Authentication, grouped P&L, entry columns
 and the absence of links from the main public pages are preserved. The isolated
 exporter was updated and the live snapshot verified with three channels, each
 limited to 100 market rows. Other trading/recorder services were unchanged.
+
+### Stored P&L summary retention — November 29
+
+At the operator's request, the Bot database's `meta['pnl'].trades` list is also
+capped at the latest 100 distinct market tickers. All scopes for a retained ticker
+stay together, so the list may contain more than 100 scope rows. Other fields,
+including daily/all-time totals, day low, coverage, order P&L and unresolved
+settlement metadata, are preserved. Orders, fills, scopes, settlements and other
+underlying trading records are not deleted.
+
+`cap_pnl_summary.py` is a **Bot-only** migration. It takes a SQLite backup, installs
+two narrow triggers covering INSERT/REPLACE and UPDATE of the P&L summary, and
+caps the existing list in one transaction. Future accounting refreshes calculate
+from the full ledger and have only their stored display history trimmed. No
+execution restart or background pruning service is required. This is a summary
+size cap, not a cap on the whole database file or its underlying ledger.
+
+Installed on the Bot database `/root/message-recorder/discord-data/discord-live.sqlite`;
+backup: `/root/message-recorder/backups/discord-live-before-summary-cap-20261129.sqlite`.
+The Website VPS must not run this migration. For a separate Bot installation:
+
+```sh
+python3 -B cap_pnl_summary.py --database /path/to/discord-live.sqlite --backup /path/to/new-private-backup.sqlite
+```
+
+To remove this retention policy, drop `discord_pnl_summary_cap_insert` and
+`discord_pnl_summary_cap_update` in a transaction. The next successful accounting
+refresh reconstructs the full summary from retained records. Do not restore the
+old whole-database backup over live trading data, which could discard newer trades.
