@@ -157,6 +157,35 @@ async function loadStatistics(){
   catch(error){$('statistics-time').textContent=error.message+(statistics?' · previous statistics retained':'');}
   finally{statisticsBusy=false;}
 }
+const summaryIconPaths = {
+  wallet: 'M4 7V6a2 2 0 0 1 2-2h12v3 M4 7h15a1 1 0 0 1 1 1v11H6a2 2 0 0 1-2-2V7Z M20 11h-5v4h5',
+  completed: 'M8 4H5v16h14v-8 M9 4h5v3H9Z M9 13l3 3 8-9',
+  outcomes: 'M7 19V5 M3 9l4-4 4 4 M17 5v14 M13 15l4 4 4-4',
+  target: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z M12 12h.01',
+  open: 'M3 17h3l4-11 4 13 3-8 2 3h2',
+  trophy: 'M7 4h10v5a5 5 0 0 1-10 0V4Z M7 6H3v2a4 4 0 0 0 5 4 M17 6h4v2a4 4 0 0 1-5 4 M12 14v5 M8 20h8',
+};
+
+function summaryIcon(name) {
+  const badge = el('span', '', 'metric-icon');
+  badge.setAttribute('aria-hidden', 'true');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '60%');
+  svg.setAttribute('height', '60%');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', summaryIconPaths[name]);
+  svg.append(path);
+  badge.append(svg);
+  return badge;
+}
+
 function render(data){preserveNavigation(()=>renderContent(data));}
 function renderContent(data){
   latest=data;
@@ -173,8 +202,8 @@ function renderContent(data){
   $('summary-scope-note').textContent=recordScope==='today'?'Today covers trades closed since midnight in America/New_York. Open trades and current streaks are not limited to today.':'All-time covers available recorded history, not a verified account-lifetime total. Open trades are separate from completed trades.';
   $('record-scope-note').textContent=recordScope==='today'?today+' · America/New_York · Closed today; open trades and current streaks remain live':'All available recorded history';
   const total=summarize(records),top=leaders(records),partial=total.partial||!data.totals_complete||Object.entries(total).some(([key,value])=>!['win_rate','session_pnl'].includes(key)&&value===null);
-  const metrics=[['$','Realized P&L',signedMoney(total.realized_pnl),(data.live_only?'Live · ':'')+'After recorded fees'+(partial?' · partial':''),pnlClass(total.realized_pnl)],['▤','Completed trades',count(total.completed_trades),recordScope==='today'?'Closed today':'Recorded history'],['♜','Wins / losses',count(total.wins)+' / '+count(total.losses),'Completed trades'],['◎','Overall win rate',percent(total.win_rate),'Weighted by completed trades'],['▤','Open trades',count(total.open_positions),'Current snapshot'],['♛','Top market by P&L',top.length===1?top[0].asset:'—',top.length===1?signedMoney(top[0].realized_pnl):top.length>1?'Tied for first place':'No ranked history']];
-  replaceIfChanged($('summary'),...metrics.map(([icon,label,value,note,cls])=>{const metric=el('div','','metric'),text=el('div','');text.append(el('small',label),el('strong',value,cls),el('small',note));metric.append(el('span',icon,'metric-icon'),text);return metric;}));
+  const metrics=[['wallet','Realized P&L',signedMoney(total.realized_pnl),(data.live_only?'Live · ':'')+'After recorded fees'+(partial?' · partial':''),pnlClass(total.realized_pnl)],['completed','Completed trades',count(total.completed_trades),recordScope==='today'?'Closed today':'Recorded history'],['outcomes','Wins / losses',count(total.wins)+' / '+count(total.losses),'Completed trades'],['target','Overall win rate',percent(total.win_rate),'Weighted by completed trades'],['open','Open trades',count(total.open_positions),'Current snapshot'],['trophy','Top market by P&L',top.length===1?top[0].asset:'—',top.length===1?signedMoney(top[0].realized_pnl):top.length>1?'Tied for first place':'No ranked history']];
+  replaceIfChanged($('summary'),...metrics.map(([icon,label,value,note,cls])=>{const metric=el('div','','metric'),text=el('div','');text.append(el('small',label),el('strong',value,cls),el('small',note));metric.append(summaryIcon(icon),text);return metric;}));
   const rows=[];
   for(const [label,group] of [['Digital assets',records.filter(a=>cryptoSymbols.includes(a.asset))],['Commodities',records.filter(a=>commoditySymbols.includes(a.asset))]]){
     const heading=el('tr','','group-row'),cell=el('td',label.toUpperCase());cell.colSpan=10;heading.append(cell);rows.push(heading);
