@@ -89,7 +89,7 @@ def sanitize(source, channel):
     for message in records(source.get('messages'), out['display_limit']):
         item = pick(message, 'message_id author display_author author_inferred source_timestamp text older_revisions_omitted')
         item['observations'] = [dict(pick(v, 'kind recorded_at'), body=pick(v.get('body'), 'text')) for v in records(message.get('observations'), 20)]
-        item['trade_signal'] = pick(message.get('trade_signal'), 'action direction amount_usd target_total_usd limit_sell_cents limit_buy_cents buy_order_type interval_end interval_ended reason reported_cashout')
+        item['trade_signal'] = pick(message.get('trade_signal'), 'ai_interpreted action direction amount_usd target_total_usd limit_sell_cents limit_buy_cents buy_order_type interval_end interval_ended reason reported_cashout')
         item['trade_signal']['take_profit_plan'] = pick((message.get('trade_signal') or {}).get('take_profit_plan'), 'limit_price_cents')
         item['trade_execution'] = pick(message.get('trade_execution'), 'status') or None
         # Signed attachment URLs and archived metadata are not needed to display text.
