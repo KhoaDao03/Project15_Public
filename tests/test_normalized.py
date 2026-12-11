@@ -158,6 +158,22 @@ class ApiModeTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(refreshed['all_time']['BTC']['realized_pnl'], .6)
         self.assertAlmostEqual(first['all_time']['BTC']['realized_pnl'], .1)
 
+    async def test_forward_results_flow_to_paper_history_and_performance_only(self):
+        path = self.directory / 'history-BTC.json'
+        data = json.loads(path.read_text())
+        paper = trade(1, .0626)
+        paper['market'] = 'PAPER-EXAMPLE'
+        data['forward_paper'] = dict(starts=0, rows=[paper])
+        path.write_text(json.dumps(data))
+        history = self.endpoint('/api/history/{asset}')
+        rows = (await history('BTC', 0, 25, None, 'closed', True))['rows']
+        self.assertEqual(rows, [paper])
+        real = (await history('BTC', 0, 25, None, 'closed', False))['rows']
+        self.assertEqual(real, data['rows'])
+        performance = self.endpoint('/api/performance')
+        self.assertAlmostEqual((await performance(True))['all_time']['BTC']['realized_pnl'], .0626)
+        self.assertEqual((await performance(False))['all_time']['BTC']['realized_pnl'], -8)
+
     async def test_intraday_caches_are_separate(self):
         day = datetime.now(ZoneInfo('America/New_York')).date()
         fn = self.endpoint('/api/intraday')
@@ -171,7 +187,8 @@ class ApiModeTests(unittest.IsolatedAsyncioTestCase):
             for path in ('/','/performance','/normalized','/normalized/performance'):
                 html = self.endpoint(path)().body.decode()
                 self.assertIn('data-results-mode="normalized"',html)
-                self.assertIn('Paper Trading with 1 contract',html)
+                self.assertNotIn('Paper Trading with 1 contract',html)
+                self.assertIn('Paper Trading',html)
                 self.assertIn('/results-mode.js',html)
             self.assertEqual(scale.call_count,0)
 

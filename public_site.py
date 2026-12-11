@@ -32,6 +32,15 @@ HISTORY_CONCURRENCY = 2
 HISTORY_MAX_BYTES = 8 * 1024 * 1024
 
 
+def paper_rows(records, forward):
+    if forward is None:
+        return [normalize_trade(row) for row in records]
+    # Preserve the historical series before forward simulation started.
+    history = [normalize_trade(row) for row in records
+               if (row.get("opened") or row.get("timestamp") or 0) < forward["starts"]]
+    return sorted([*history, *forward["rows"]], key=lambda row: row.get("opened") or 0, reverse=True)
+
+
 def create_app(data_dir=None):
     directory = Path(data_dir or os.environ["PROJECT15_PUBLIC_DATA_DIR"])
     if not directory.is_dir():
@@ -154,11 +163,20 @@ def create_app(data_dir=None):
             data["totals_complete"] = False
             data["normalized"] = True
             for asset in data.get("assets", []):
-                asset["trades"] = [normalize_trade(row) for row in asset.get("trades", [])]
+                forward = asset.pop("forward_paper", None)
+                asset["trades"] = paper_rows(asset.get("trades", []), forward)[:5]
+                if forward is not None:
+                    asset["open_positions"] = forward["open_positions"] + sum(
+                        t.get("status") == "OPEN" and (t.get("opened") or 0) < forward["starts"]
+                        for t in asset["trades"]
+                    )
                 for key in (*empty_stats(), "current_streak", "longest_win_streak",
                             "longest_loss_streak", "session_pnl"):
                     if key != "open_positions":
                         asset[key] = None
+        else:
+            for asset in data.get("assets", []):
+                asset.pop("forward_paper", None)
         return data
 
     def history_checked_at(asset, data):
@@ -194,12 +212,14 @@ def create_app(data_dir=None):
                     data = cached[1]
                 history_cache.move_to_end(asset)
                 rows = data["rows"]
+                if normalized and data.get("forward_paper") is not None:
+                    rows = paper_rows(rows, data["forward_paper"])
                 if bounds:
                     field = "exit_timestamp" if basis == "closed" else "opened"
                     rows = [row for row in rows if (basis != "closed" or row.get("status") == "CLOSED")
                             and type(row.get(field)) in (int, float) and bounds[0] <= row[field] < bounds[1]]
                 page = rows[offset:offset + limit]
-                if normalized:
+                if normalized and data.get("forward_paper") is None:
                     page = [normalize_trade(row) for row in page]
                 return dict(rows=page, total=len(rows),
                             offset=offset, limit=limit,
@@ -260,7 +280,8 @@ def create_app(data_dir=None):
                         raise ValueError("Incomplete history")
                     data["updated_at"] = history_checked_at(asset, data)
                     if normalized:
-                        data["rows"] = [normalize_trade(row) for row in data["rows"]]
+                        data["rows"] = paper_rows(data["rows"], data.get("forward_paper"))
+                        data["total"] = len(data["rows"])
                     return data
                 except (OSError, ValueError, KeyError, TypeError):
                     return None
@@ -333,16 +354,7 @@ def create_app(data_dir=None):
         html = html.replace("<body", '<body data-results-mode="normalized"', 1)
         html = html.replace("Project15 · ", "Project15 · Paper Trading · ", 1)
         html = html.replace("<h1>", "<h1>Paper Trading · ", 1)
-        notice = ('<aside class="normalization-notice" aria-label="Calculation basis">'
-                  '<strong>Paper Trading with 1 contract</strong>'
-                  '<p>Each recorded trade is scaled to one originally bought contract. '
-                  'Net P&amp;L and recorded fees are divided by contracts bought. '
-                  'Entry/exit prices, timing, and trade counts stay the same. '
-                  'These hypothetical results reuse recorded trades; they are not actual returns '
-                  'or an independently executed paper-trading simulation. '
-                  'Missing sizes remain unavailable; fees are proportional estimates. '
-                  'Live status and open-trade counts describe the actual bot.</p></aside>')
-        return HTMLResponse(html.replace("<main>", "<main>" + notice, 1))
+        return HTMLResponse(html)
 
     @app.get("/")
     @app.get("/normalized")
